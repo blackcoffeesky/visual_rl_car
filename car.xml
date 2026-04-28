@@ -1,0 +1,92 @@
+<mujoco model="differential_drive_car">
+    <!-- 编译选项：设置角度单位和默认类 -->
+    <compiler angle="degree" autolimits="true"/>
+    
+    <!-- 仿真参数 -->
+    <option timestep="0.002" gravity="0 0 -9.81"/>
+    <asset>
+        <texture 
+            type="skybox" gridsize="3 4" gridlayout=".U..LFRB.D.." 
+            file="skybox_texture.png" />         
+    </asset>
+    <!-- 默认属性：减少重复代码 -->
+    <default>
+        <!-- 默认几何体属性 -->
+        <geom friction="0.5 0.005 0.0001" margin="0.001" density="1000"/>
+        
+        <!-- 车轮默认属性 -->
+        <default class="wheel">
+            <geom type="cylinder" size="0.05 0.025" rgba="0.3 0.3 0.3 1" mass="0.5" euler="90 0 0"/>
+            <joint type="hinge" damping="0.1" axis="0 1 0"/>
+        </default>
+        
+        <!-- 从动轮默认属性 -->
+        <default class="caster">
+            <geom type="sphere" size="0.025" rgba="0.5 0.5 0.5 1" mass="0.1"/>
+            <joint type="ball" damping="0.05"/>
+        </default>
+    </default>
+    
+    <!-- 资源定义 -->
+    <asset>
+        <!-- 地面纹理 -->
+        <texture name="grid" type="2d" builtin="checker" width="512" height="512" 
+                  rgb1="0.2 0.3 0.4" rgb2="0.3 0.4 0.5"/>
+        <material name="ground_mat" texture="grid" texrepeat="5 5" reflectance="0.2"/>
+    </asset>
+    
+    <!-- 世界物体 -->
+    <worldbody>
+        <!-- 光源 -->
+        <light name="main_light" directional="true" pos="0 0 5" dir="0 0 -1" 
+               diffuse="0.6 0.6 0.6" specular="0.3 0.3 0.3"/>
+        <light name="fill_light" pos="2 2 3" diffuse="0.3 0.3 0.3"/>
+        
+        <!-- 地面 -->
+        <geom name="ground" type="plane" size="10 10 0.1" material="ground_mat"/>
+        
+        <!-- 小车主体 -->
+        <body name="chassis" pos="0 0 0.08">
+            <!-- 6自由度自由关节 -->
+            <freejoint name="base_joint"/>
+            
+            <!-- 底盘几何体 -->
+            <geom name="base" type="box" size="0.2 0.15 0.05" rgba="0.2 0.6 0.8 1" mass="1.5" pos="0 0 0"/>
+            
+            <!-- 车顶摄像机支架（小方块） -->
+            <body name="camera">
+                <geom name="camera_mount" type="box" size="0.05 0.05 0.04" rgba="0.2 0.6 0.8 1" mass="0.05" pos="0 0 0.09"/>
+                <camera name="roof_cam" pos="0 0 0.16" euler="90 90 0" fovy="70" mode="fixed"/>
+            </body>
+            <!-- 左侧驱动轮 -->
+            <body name="left_wheel" pos="-0.12 0.18 -0.026">
+                <joint name="left_wheel_joint" class="wheel"/>
+                <geom class="wheel"/>
+            </body>
+            
+            <!-- 右侧驱动轮 -->
+            <body name="right_wheel" pos="-0.12 -0.18 -0.026">
+                <joint name="right_wheel_joint" class="wheel"/>
+                <geom class="wheel"/>
+            </body>
+            
+            <!-- 后部从动万向轮（球形） -->
+            <body name="caster_rear" pos="0.1 0 -0.051">
+                <joint name="caster_joint" class="caster"/>
+                <geom class="caster"/>
+            </body>
+        </body>
+        
+        <body name="target" pos="-0.5 0 0.08">
+            <freejoint name="target_freejoint"/>
+            <geom name="target_geom" type="sphere" size="0.05" rgba="0.8 0.1 0.1 1"/>
+        </body>
+
+    </worldbody>
+    
+    <actuator>
+        <motor name="left_motor" joint="left_wheel_joint" gear="30" ctrlrange="-0.1 0.1"/>
+        <motor name="right_motor" joint="right_wheel_joint" gear="30" ctrlrange="-0.1 0.1"/>
+    </actuator>
+    
+</mujoco>

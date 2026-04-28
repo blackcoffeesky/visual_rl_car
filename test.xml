@@ -1,0 +1,18 @@
+<mujoco>
+    <default>
+        <joint damping="0.05" frictionloss="0.005" limited="false"/>
+    </default>
+    <worldbody>
+        <geom name="floor" pos="0 0 0" size="10 10 .1" type="plane"/>
+        <light name="main_light" directional="true" pos="0 0 5" dir="0 0 -1" 
+               diffuse="0.6 0.6 0.6" specular="0.3 0.3 0.3"/>
+        <light name="fill_light" pos="2 2 3" diffuse="0.3 0.3 0.3"/>
+        <body>
+            <geom pos="2 0 0" type="box" size="1 1 1" mass="0" rgba="1 0 0 1"/>
+            <geom pos="0 2 0" type="box" size="1 1 1" mass="0" rgba="0 1 0 1"/>
+            <geom pos="0 0 2" type="box" size="1 1 1" mass="0" rgba="0 0 1 1"/>
+        </body>
+       
+    </worldbody>
+    
+</mujoco>
