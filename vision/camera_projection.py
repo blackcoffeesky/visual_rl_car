@@ -5,7 +5,9 @@ import pandas as pd
 
 class CameraProjection:
     """
-        注意，这里z轴是深度，x/z要互换
+        注意，这里z轴是深度，x是宽度，y是高度（cp）
+        在实际使用中x是深度，y是宽度，z是高度（cam）
+        要通过_cp_to和_to_cp转换
     """
     def __init__(self, xml_path="final_homework/car.xml", cam_name="roof_cam", device='cpu'):
         self.model = mujoco.MjModel.from_xml_path(xml_path)
@@ -49,6 +51,20 @@ class CameraProjection:
         
         return K
     
+    def _cp_to(self,points_3d_cp):
+        points_3d_cam = np.zeros_like(points_3d_cp)
+        points_3d_cam[...,0] = points_3d_cp[...,2]
+        points_3d_cam[...,1] = points_3d_cp[...,0]
+        points_3d_cam[...,2] = points_3d_cp[...,1]
+        return points_3d_cam
+
+    def _to_cp(self,points_3d_cam):
+        points_3d_cp = np.zeros_like(points_3d_cam)
+        points_3d_cp[...,0] = points_3d_cam[...,1]
+        points_3d_cp[...,1] = points_3d_cam[...,2]
+        points_3d_cp[...,2] = points_3d_cam[...,0]
+        return points_3d_cp
+
     def project_3d_to_2d(self, points_3d_cam, return_tensor=False):
         """
         将相机坐标系下的 3D 点投影到像素坐标
@@ -60,14 +76,14 @@ class CameraProjection:
         返回:
         - uv: [N, 2] 或 [2] 像素坐标
         - depth: [N] 或 float 深度值（Z坐标）
-        - valid_mask: [N] 或 bool 是否在视野内
         """
         # 统一转为 numpy 处理（投影计算用 numpy 更快）
-        is_tensor = torch.is_tensor(points_3d_cam)
+        points_3d_cp = self._to_cp(points_3d_cam)
+        is_tensor = torch.is_tensor(points_3d_cp)
         if is_tensor:
-            points_np = points_3d_cam.detach().cpu().numpy()
+            points_np = points_3d_cp.detach().cpu().numpy()
         else:
-            points_np = points_3d_cam
+            points_np = points_3d_cp
         
         points = np.atleast_2d(points_np)
         
@@ -84,13 +100,13 @@ class CameraProjection:
         
         # 根据输入类型返回
         if is_tensor and return_tensor:
-            uv = torch.from_numpy(uv).to(points_3d_cam.device)
-            depth = torch.from_numpy(Z).to(points_3d_cam.device)
-            if points_3d_cam.ndim == 1:
+            uv = torch.from_numpy(uv).to(points_3d_cp.device)
+            depth = torch.from_numpy(Z).to(points_3d_cp.device)
+            if points_3d_cp.ndim == 1:
                 return uv[0], depth[0]
             return uv, depth
         else:
-            if points_3d_cam.ndim == 1:
+            if points_3d_cp.ndim == 1:
                 return uv[0], Z[0]
             return uv, Z
     
@@ -143,7 +159,7 @@ class CameraProjection:
                 device = depth.device
             points_3d = torch.from_numpy(points_3d).to(device)
         
-        return points_3d
+        return self._cp_to(points_3d)
     
     def get_intrinsics(self, as_tensor=False):
         """获取相机内参"""

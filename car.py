@@ -11,7 +11,6 @@ class DifferentialDriveCar:
         # 加载模型
         self.model = mujoco.MjModel.from_xml_path(xml_path)
         self.data = mujoco.MjData(self.model)
-
         # 获取电机ID
         self.left_motor_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, "left_motor")
         self.right_motor_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, "right_motor")
@@ -119,6 +118,9 @@ class DifferentialDriveCar:
         mujoco.mj_resetData(self.model, self.data)
     
     def get_relative_pos(self):
+        """
+            注意，摄像机相比于小车在z轴有180 deg旋转，所以x,y相比于小车是负数
+        """
         target_pos = self.data.xpos[self.target_id]
         cam_pos = self.data.cam_xpos[self.roof_cam_id]
         cam_mat = self.data.xmat[self.camera_body_id].reshape(3, 3)
@@ -145,12 +147,13 @@ class DifferentialDriveCar:
         ], dtype=np.float32)
         
         target_world = cam_pos + cam_mat @ offset
+        print(cam_pos,offset)
         self.data.qpos[qpos_addr:qpos_addr+3] = target_world
         
         self.model.geom_rgba[target_geom_id, 3] = 1.0  if visable else 0.0
         
         # 步进让物理稳定
-        self.step(1)
+        self.step(5)
 
     def collect_tracking_dataset(self, save_root="final_homework/dataset", num_steps=10000):
         # ===== 创建目录 =====

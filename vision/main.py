@@ -57,7 +57,7 @@ def precompute_labels(label_csv,empty_csv, output_path, cam_proj, max_samples=No
     
     print(f"Processing {n_positive} positive samples...")
     for idx in range(n_positive):
-        points_3d_cam = np.array([ys[idx], zs[idx], -xs[idx]], dtype=np.float32)
+        points_3d_cam = np.array([-xs[idx], ys[idx],zs[idx]], dtype=np.float32)
         uv, depth = cam_proj.project_3d_to_2d(points_3d_cam)
         uv_norms[idx] = uv / np.array([W_orig, H_orig])
         depths[idx] = depth
@@ -137,6 +137,9 @@ class Mujoco3DDataset(Dataset):
         }
 
 class Mono3DDetector(nn.Module):
+    """
+        训练时使用
+    """
     def __init__(self, backbone='resnet18', pretrained=True, 
                  input_size=(224, 224),device="cuda"):
         super().__init__()
@@ -346,6 +349,36 @@ def train(step,batch_size=128,precompute=False,model_path=None):
     plt.plot(losses)
     plt.show()
 
+class Mono3DDetector_Use():
+    """
+        使用训练好的模型
+    """
+    def __init__(self,cp:CameraProjection,model_path):
+        self.model = Mono3DDetector(device='cpu')
+        self.model.load_state_dict(torch.load(model_path, map_location='cpu'))
+        self.model.eval()
+        self.cp = cp
+
+    def forward(self,img):
+        # 预处理
+        img_resized = cv2.resize(img, (224, 224))
+        img_rgb = cv2.cvtColor(img_resized, cv2.COLOR_BGR2RGB)
+        img_tensor = torch.from_numpy(img_rgb).permute(2, 0, 1).float() / 255.0
+        img_tensor = img_tensor.unsqueeze(0).to(next(self.vision_model.parameters()).device)
+        
+        # 推理
+        with torch.no_grad():
+            uv_norm, depth_norm, confidence = self.model(img_tensor)
+
+        # 反归一化
+        u = uv_norm[0, 0].item() * self.cp.width
+        v = uv_norm[0, 1].item() * self.cp.height
+        depth = depth_norm.item() * (0.7 - 0.2) + 0.2
+        
+        pos_cam = self.cp.unproject_2d_to_3d(u, v, depth)
+        pos_cam[1] *= -1 # 模型训练的是左手系
+        return pos_cam,confidence
+    
 if __name__=="__main__":
     # train(5,128,False,"final_homework/vision/model_5(v3).pth") 
     model=Mono3DDetector(device='cpu')
@@ -375,9 +408,9 @@ if __name__=="__main__":
         true_x = -float(cur['x'])  # 深度（转正）
         true_y = float(cur['y'])
         true_z = float(cur['z'])
-        x+=abs(true_x-pos3d[2])
-        y+=abs(true_y-pos3d[0])
-        z+=abs(true_z-pos3d[1])
+        x+=abs(true_x-pos3d[0])
+        y+=abs(true_y-pos3d[1])
+        z+=abs(true_z-pos3d[2])
         # # 打印预测结果
         # print(f"\n样本 {i}:")
         # print(f"  预测 3D (相机坐标系): {pos3d}")
