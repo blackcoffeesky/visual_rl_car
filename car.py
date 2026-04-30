@@ -116,6 +116,7 @@ class DifferentialDriveCar:
     def reset(self):
         """重置仿真状态"""
         mujoco.mj_resetData(self.model, self.data)
+        self.step(1) # 一定要更新
     
     def get_relative_pos(self):
         """
@@ -130,7 +131,7 @@ class DifferentialDriveCar:
     
     def init_target_pos(self,visable=True):
         # 获取当前相机位姿
-        cam_pos = self.data.xpos[self.camera_body_id]
+        cam_pos = self.data.cam_xpos[self.roof_cam_id]
         cam_mat = self.data.xmat[self.camera_body_id].reshape(3, 3)
 
         qpos_addr = self.model.jnt_qposadr[self.joint_id]
@@ -147,7 +148,6 @@ class DifferentialDriveCar:
         ], dtype=np.float32)
         
         target_world = cam_pos + cam_mat @ offset
-        print(cam_pos,offset)
         self.data.qpos[qpos_addr:qpos_addr+3] = target_world
         
         self.model.geom_rgba[target_geom_id, 3] = 1.0  if visable else 0.0
@@ -226,4 +226,4 @@ class DifferentialDriveCar:
 if __name__ == "__main__":
 
     car = DifferentialDriveCar()
-    car.collect_tracking_dataset("final_homework/vision/dataset",num_steps=5000)
+    # car.collect_tracking_dataset("final_homework/vision/test",num_steps=50)

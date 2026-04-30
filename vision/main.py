@@ -364,7 +364,7 @@ class Mono3DDetector_Use():
         img_resized = cv2.resize(img, (224, 224))
         img_rgb = cv2.cvtColor(img_resized, cv2.COLOR_BGR2RGB)
         img_tensor = torch.from_numpy(img_rgb).permute(2, 0, 1).float() / 255.0
-        img_tensor = img_tensor.unsqueeze(0).to(next(self.vision_model.parameters()).device)
+        img_tensor = img_tensor.unsqueeze(0).to(next(self.model.parameters()).device)
         
         # 推理
         with torch.no_grad():
@@ -373,10 +373,10 @@ class Mono3DDetector_Use():
         # 反归一化
         u = uv_norm[0, 0].item() * self.cp.width
         v = uv_norm[0, 1].item() * self.cp.height
-        depth = depth_norm.item() * (0.7 - 0.2) + 0.2
+        depth = depth_norm.item() * (MAX_DEPTH - MIN_DEPTH) + MIN_DEPTH
         
         pos_cam = self.cp.unproject_2d_to_3d(u, v, depth)
-        pos_cam[1] *= -1 # 模型训练的是左手系
+        # pos_cam[1] *= -1 # 模型训练的是左手系，强化学习的模型也是左手系，不用取负
         return pos_cam,confidence
     
 if __name__=="__main__":
@@ -403,7 +403,7 @@ if __name__=="__main__":
         
         depth = depth_norm.item() * (MAX_DEPTH - MIN_DEPTH) + MIN_DEPTH
         pos3d = cp.unproject_2d_to_3d(u, v, depth)
-        
+        # print(pos3d)
         cur = targets.iloc[i]
         true_x = -float(cur['x'])  # 深度（转正）
         true_y = float(cur['y'])

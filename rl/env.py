@@ -15,9 +15,11 @@ MAX_WHEEL_SPEED = 3
 
 class DifferentialDriveEnv(gymnasium.Env):
     def __init__(self, mode: str = "mech", max_steps: int = 1000, render_mode: Optional[str] = None,
-                 vision_model_path: Optional[str] = None, use_vision: bool = True):
+                 vision_model_path: Optional[str] = "final_homework\\vision\\model_5(v4).pth", use_vision: bool = True, 
+                 render_delay = 0.1):
         super().__init__()
         
+        self.render_delay = render_delay  # 渲染延时（秒）
         # 初始化小车
         self.car = DifferentialDriveCar()
         self.mode = mode
@@ -71,7 +73,6 @@ class DifferentialDriveEnv(gymnasium.Env):
         
         img = self.car.get_camera_image()
         pos_cam, confidence = self.vision_model.forward(img)
-        
         if confidence < 0.5:
             return None
         
@@ -137,7 +138,9 @@ class DifferentialDriveEnv(gymnasium.Env):
         truncated = self.step_count >= self.max_steps
         info = self._get_info()
         
-        # 可视化更新
+        if self.render_delay > 0:
+            import time
+            time.sleep(self.render_delay)
         if self.render_mode == 'human':
             self._render_viewer()
         
@@ -152,11 +155,11 @@ class DifferentialDriveEnv(gymnasium.Env):
                 state = np.array([vision_pos['x'], vision_pos['y']], dtype=np.float32)
         else:
             rel_pos = self.car.get_relative_pos()
-            state = np.array([rel_pos[0], rel_pos[1]], dtype=np.float32)
+            state = np.array([-1*rel_pos[0], -1*rel_pos[1]], dtype=np.float32)
         
-        if self.use_vision and self.visual_noise_std > 0:
-            state += np.random.normal(0, self.visual_noise_std, size=state.shape)
-        
+        # if self.use_vision and self.visual_noise_std > 0:
+        #     state += np.random.normal(0, self.visual_noise_std, size=state.shape)
+            
         return state
     
     def _calculate_reward(self, state: np.ndarray) -> Tuple[float, bool, bool]:
@@ -240,12 +243,10 @@ class DifferentialDriveEnv(gymnasium.Env):
                 self._init_viewer()
             else:
                 self._render_viewer()
-        
         elif mode == 'simple':
             rel_pos = self.car.get_relative_pos()
             distance = np.sqrt(rel_pos[0]**2 + rel_pos[1]**2)
-            print(f"Step {self.step_count}: Distance={distance:.3f}m, "
-                  f"Pos=({rel_pos[0]:.3f}, {rel_pos[1]:.3f})")
+            print(f"Step {self.step_count}: Distance={distance:.3f}m", f"Pos=({rel_pos[0]:.3f}, {rel_pos[1]:.3f})")
     
     def close(self):
         """关闭环境"""
@@ -275,7 +276,7 @@ if __name__ == "__main__":
     # 简单的控制逻辑：直线行驶
     action = np.array([0.5, 0.5])  # 直行
     
-    for step in range(5000):
+    for step in range(500):
         state, reward, terminated, truncated, info = env.step(action)
         
         # 打印信息

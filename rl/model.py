@@ -1,9 +1,3 @@
-"""
-基于DDPG算法训练差速驱动小车
-状态: [目标相对x, 目标相对y, 小车速度, 小车角速度z] (4维)
-动作: [左轮速度, 右轮速度] (2维，范围[-1, 1])
-"""
-
 import numpy as np
 import torch
 import torch.nn as nn
@@ -14,7 +8,7 @@ import os
 import time
 from datetime import datetime
 import matplotlib.pyplot as plt
-from env import DifferentialDriveEnv  # 导入您提供的环境
+from env import DifferentialDriveEnv
 
 # 设备配置
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -149,15 +143,10 @@ class DDPGAgent:
                  gamma=0.99, tau=0.005, lr_actor=3e-4, lr_critic=3e-4):
         """
         初始化DDPG智能体
-        
         Args:
-            state_dim: 状态维度
-            action_dim: 动作维度
             max_action: 最大动作值
             gamma: 折扣因子
             tau: 软更新系数
-            lr_actor: Actor学习率
-            lr_critic: Critic学习率
         """
         self.state_dim = state_dim
         self.action_dim = action_dim
@@ -578,12 +567,12 @@ def main():
     
     return agent
 
-def test_trained_model(model_path='models/ddpg_car_final.pth'):
+def test_trained_model(model_path='final_homework/rl/ddpg_car_final.pth'):
     """测试训练好的模型"""
     # 创建环境
     env = DifferentialDriveEnv(
         mode="mech",
-        max_steps=500,
+        max_steps=1000,
         render_mode='human'  # 测试时渲染
     )
     
@@ -616,13 +605,10 @@ def test_trained_model(model_path='models/ddpg_car_final.pth'):
         while not done:
             # 使用训练好的策略
             action = agent.select_action(state, eval_mode=True)
-            state, reward, terminated, truncated, info = env.step(action)
-            
+            state, reward, terminated, truncated, info = env.step(-1*action)
+            print(state)
             total_reward += reward
             done = terminated or truncated
-            
-            # 渲染
-            env.render()
         
         print(f"  回合奖励: {total_reward:.2f}")
         print(f"  是否成功: {info.get('success', False)}")
@@ -632,7 +618,7 @@ def test_trained_model(model_path='models/ddpg_car_final.pth'):
 
 if __name__ == "__main__":
     # 训练模型
-    trained_agent = main()
+    # trained_agent = main()
     
     # 测试模型（取消注释以测试）
-    # test_trained_model('models/ddpg_car_final.pth')
+    test_trained_model('final_homework\\rl\\ddpg_car_ep200_20260428_183027.pth')
