@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="differential_drive_car">
+    
+    <compiler angle="degree" autolimits="true" />
+    
+    
+    <option timestep="0.002" gravity="0 0 -9.81" />
+    <asset>
+        <texture type="skybox" gridsize="3 4" gridlayout=".U..LFRB.D.." file="skybox\Menacing_sky_RFLB.png" />  
+        
+        <texture name="ground_tex" type="2d" file="floor\OIP-C (1).png" />
+        <material name="ground_mat" texture="ground_tex" texrepeat="5 5" reflectance="0.2" />
+    </asset>
+    
+    <default>
+        
+        <geom friction="0.5 0.005 0.0001" margin="0.001" density="1000" />
+        
+        
+        <default class="wheel">
+            <geom type="cylinder" size="0.05 0.025" rgba="0.3 0.3 0.3 1" mass="0.5" euler="90 0 0" />
+            <joint type="hinge" damping="0.1" axis="0 1 0" />
+        </default>
+        
+        
+        <default class="caster">
+            <geom type="sphere" size="0.025" rgba="0.5 0.5 0.5 1" mass="0.1" />
+            <joint type="ball" damping="0.05" />
+        </default>
+    </default>
+    
+    
+    <worldbody>
+        
+        <light name="main_light" directional="true" pos="4.3021723201750675 6.097023457848893 4.675258796114008" dir="-0.86 -1.22 -1" diffuse="0.37913772110468336 0.37913772110468336 0.37913772110468336" specular="0.3 0.3 0.3" />
+        <light name="fill_light" pos="2 2 3" diffuse="0.3 0.3 0.3" />
+        
+        
+        <geom name="ground" type="plane" size="10 10 0.1" material="ground_mat" />
+        
+        
+        <body name="chassis" pos="0 0 0.08">
+            
+            <freejoint name="base_joint" />
+            
+            
+            <geom name="base" type="box" size="0.2 0.15 0.05" rgba="0.470 0.762 0.710 1.0" mass="1.5" pos="0 0 0" />
+            
+            
+            <body name="camera" euler="0 0 0">
+                <geom name="camera_mount" type="box" size="0.05 0.05 0.04" rgba="0.462 0.865 0.109 1.0" mass="0.05" pos="0 0 0.09" />
+                <camera name="roof_cam" pos="0 0 0.16" euler="90 90 0" fovy="70" mode="fixed" />
+            </body>
+            
+            <body name="left_wheel" pos="-0.12 0.18 -0.026">
+                <joint name="left_wheel_joint" class="wheel" />
+                <geom class="wheel" />
+            </body>
+            
+            
+            <body name="right_wheel" pos="-0.12 -0.18 -0.026">
+                <joint name="right_wheel_joint" class="wheel" />
+                <geom class="wheel" />
+            </body>
+            
+            
+            <body name="caster_rear" pos="0.1 0 -0.051">
+                <joint name="caster_joint" class="caster" />
+                <geom class="caster" />
+            </body>
+        </body>
+        
+        <body name="target" pos="-0.5 0 0.08">
+            <freejoint name="target_freejoint" />
+            <geom name="target_geom" type="sphere" size="0.05" rgba="0.8 0.1 0.1 1" mass="0.001" />
+        </body>
+
+    </worldbody>
+    
+    <actuator>
+        <motor name="left_motor" joint="left_wheel_joint" gear="30" ctrlrange="-0.1 0.1" />
+        <motor name="right_motor" joint="right_wheel_joint" gear="30" ctrlrange="-0.1 0.1" />
+    </actuator>
+    
+</mujoco>

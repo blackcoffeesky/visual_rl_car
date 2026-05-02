@@ -7,7 +7,10 @@
     <asset>
         <texture 
             type="skybox" gridsize="3 4" gridlayout=".U..LFRB.D.." 
-            file="skybox_texture.png" />         
+            file="skybox/skybox_texture.png" />  
+        <!-- 地面纹理 -->
+        <texture name="ground_tex" type="2d" file="floor/OIP-C (1).png"/>
+        <material name="ground_mat" texture="ground_tex" texrepeat="5 5" reflectance="0.2"/>
     </asset>
     <!-- 默认属性：减少重复代码 -->
     <default>
@@ -26,14 +29,6 @@
             <joint type="ball" damping="0.05"/>
         </default>
     </default>
-    
-    <!-- 资源定义 -->
-    <asset>
-        <!-- 地面纹理 -->
-        <texture name="grid" type="2d" builtin="checker" width="512" height="512" 
-                  rgb1="0.2 0.3 0.4" rgb2="0.3 0.4 0.5"/>
-        <material name="ground_mat" texture="grid" texrepeat="5 5" reflectance="0.2"/>
-    </asset>
     
     <!-- 世界物体 -->
     <worldbody>

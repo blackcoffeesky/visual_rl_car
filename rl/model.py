@@ -176,12 +176,6 @@ class DDPGAgent:
         self.critic_losses = []
         self.episode_rewards = []
         self.episode_lengths = []
-        
-        print(f"DDPG智能体初始化完成:")
-        print(f"  State dim: {state_dim}")
-        print(f"  Action dim: {action_dim}")
-        print(f"  Max action: {max_action}")
-        print(f"  Gamma: {gamma}, Tau: {tau}")
     
     def select_action(self, state, noise_scale=0.1, eval_mode=False):
         """
@@ -191,10 +185,9 @@ class DDPGAgent:
             state: 当前状态
             noise_scale: 探索噪声尺度
             eval_mode: 是否为评估模式（训练时为False，测试时为True）
-            
-        Returns:
-            action: 动作
         """
+        if(state[0]==10.0): # undetected
+            return np.array([0.0,0.0])
         state_tensor = torch.FloatTensor(state.reshape(1, -1)).to(device)
         
         if eval_mode:
@@ -572,7 +565,7 @@ def test_trained_model(model_path='final_homework/rl/ddpg_car_final.pth'):
     # 创建环境
     env = DifferentialDriveEnv(
         mode="mech",
-        max_steps=1000,
+        max_steps=2000,
         render_mode='human'  # 测试时渲染
     )
     
@@ -606,7 +599,7 @@ def test_trained_model(model_path='final_homework/rl/ddpg_car_final.pth'):
             # 使用训练好的策略
             action = agent.select_action(state, eval_mode=True)
             state, reward, terminated, truncated, info = env.step(-1*action)
-            print(state)
+            # print(action)
             total_reward += reward
             done = terminated or truncated
         

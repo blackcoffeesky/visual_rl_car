@@ -12,7 +12,7 @@ car.reset()
 print("=== 测试目标位置 ===")
 # car.collect_tracking_dataset("final_homework/vision/test",num_steps=50)
 # 初始化目标
-car.init_target_pos(True)
+car.randomize_target_pos(True)
 
 # 获取相对位置
 rel_pos = car.get_relative_pos()

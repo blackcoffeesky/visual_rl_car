@@ -6,15 +6,50 @@ import torchvision.models as models
 from torchvision.models import ResNet18_Weights, EfficientNet_B0_Weights
 from camera_projection import CameraProjection
 from torch.utils.data import Dataset, DataLoader
-import os
+import random
 import cv2
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import gc
-MIN_DEPTH = 0.2
-MAX_DEPTH = 0.7
-EMPTY_RATIO = 0.3
+MIN_DEPTH = 0.25
+MAX_DEPTH = 1.2
+EMPTY_RATIO = 0.2
+IMG_SIZE = (128,128)
+DATASET_PATH = "final_homework/vision/enhanced_dataset"
+
+def img_enhance(image):
+    # ========== 图像增强（模拟真实相机） ==========
+    # 1. 高斯模糊（模拟相机对焦不准/运动模糊）
+    if random.random() < 0.6:
+        ksize = random.choice([3, 5, 7])
+        sigma = random.uniform(1.0, 4.0)
+        image = cv2.GaussianBlur(image, (ksize, ksize), sigma)
+    
+    # 2. 亮度调整（模拟光照变化）
+    if random.random() < 0.4:
+        brightness = random.uniform(0.5, 1.5)
+        image = np.clip(image * brightness, 0, 255).astype(np.uint8)
+    
+    # 3. 对比度调整
+    if random.random() < 0.3:
+        contrast = random.uniform(0.8, 1.2)
+        mean = np.mean(image, axis=(0, 1), keepdims=True)
+        image = np.clip((image - mean) * contrast + mean, 0, 255).astype(np.uint8)
+    
+    # 4. 色彩抖动（轻微改变色调）
+    if random.random() < 0.2:
+        # HSV 空间调整饱和度
+        hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+        saturation_scale = random.uniform(0.8, 1.2)
+        hsv[:, :, 1] = np.clip(hsv[:, :, 1] * saturation_scale, 0, 255).astype(np.uint8)
+        image = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+    
+    # 5. 随机噪声（模拟传感器噪声）
+    if random.random() < 0.2:
+        noise = np.random.normal(0, random.uniform(2, 10), image.shape)
+        image = np.clip(image + noise, 0, 255).astype(np.uint8)
+    return image
 
 def precompute_labels(label_csv,empty_csv, output_path, cam_proj, max_samples=None):
     """
@@ -96,7 +131,7 @@ def precompute_labels(label_csv,empty_csv, output_path, cam_proj, max_samples=No
     gc.collect()
     
 class Mujoco3DDataset(Dataset):
-    def __init__(self, exist_img_dir,empty_img_dir, precomputed_path, image_size=(224, 224)):
+    def __init__(self, exist_img_dir,empty_img_dir, precomputed_path):
         self.data_dir = exist_img_dir
         self.empty_dir = empty_img_dir
         with np.load(precomputed_path,allow_pickle=True) as data:
@@ -111,7 +146,7 @@ class Mujoco3DDataset(Dataset):
             self.name = data['filenames'].copy()
             self.points_3d = data['points_3d'].copy()
         
-        self.image_size = image_size
+        self.image_size = IMG_SIZE
         
     def __len__(self):
         return len(self.valid_mask)
@@ -124,6 +159,7 @@ class Mujoco3DDataset(Dataset):
             return self.__getitem__((idx + 1) % len(self))
         
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image = img_enhance(image)
         image = cv2.resize(image, self.image_size)
         image = torch.from_numpy(image).permute(2, 0, 1).float() / 255.0
         
@@ -140,11 +176,10 @@ class Mono3DDetector(nn.Module):
     """
         训练时使用
     """
-    def __init__(self, backbone='resnet18', pretrained=True, 
-                 input_size=(224, 224),device="cuda"):
+    def __init__(self, backbone='resnet18', pretrained=True, device="cuda"):
         super().__init__()
         
-        self.input_size = input_size
+        self.input_size = IMG_SIZE
         self.depth_min, self.depth_max = MIN_DEPTH, MAX_DEPTH
         # Backbone
         if backbone == 'resnet18':
@@ -205,12 +240,11 @@ class Mono3DDetector(nn.Module):
         return uv_norm, depth_norm,confidence
     
 class Mono3DLoss(nn.Module):
-    def __init__(self, cam_proj, image_size=(224, 224),
-                 lambda_uv=1.0, lambda_depth=1.0, lambda_3d=0.5, lambda_conf=1.0):
+    def __init__(self, cam_proj:CameraProjection, lambda_uv=1.0, lambda_depth=1.0, lambda_3d=0.5, lambda_conf=1.0):
         super().__init__()
         
         self.cam_proj = cam_proj  # 传入相机投影对象
-        self.image_size = image_size
+        self.image_size = IMG_SIZE
         self.depth_min, self.depth_max = MIN_DEPTH, MAX_DEPTH
         
         self.lambda_uv = lambda_uv
@@ -257,7 +291,7 @@ class Mono3DLoss(nn.Module):
                 pred_uv_pixel[..., 0], 
                 pred_uv_pixel[..., 1], 
                 pred_depth[..., 0],
-                return_tensor=True
+                is_tensor=True
             )
             target_points_3d = targets['points_3d']  # 需要预先计算并存储在数据集中
             
@@ -295,16 +329,17 @@ class Mono3DLoss(nn.Module):
         
         return total_loss, loss_dict
 
-def train(step,batch_size=128,precompute=False,model_path=None):
+def train(step,batch_size=128,precompute=False,model_path=None,load_size=5000):
     # 清空缓存
     gc.collect()
     torch.cuda.empty_cache()
     cp1,cp2 = CameraProjection(),CameraProjection(device="cuda")
+    dataset_path = DATASET_PATH
     if(precompute):
-        precompute_labels("final_homework/vision/dataset/3dlabel/train.csv","final_homework/vision/dataset/3dlabel/empty.csv","final_homework/dataset/precomputed_labels.npz",cp1,4000)
-    dataset = Mujoco3DDataset(exist_img_dir="final_homework/vision/dataset/data/train",
-                              empty_img_dir="final_homework/vision/dataset/data/empty",
-                              precomputed_path="final_homework/vision/dataset/precomputed_labels.npz")
+        precompute_labels(dataset_path+"/3dlabel/train.csv",dataset_path+"/3dlabel/empty.csv",dataset_path+"/precomputed_labels.npz",cp1,load_size)
+    dataset = Mujoco3DDataset(exist_img_dir=dataset_path+"/data/train",
+                              empty_img_dir=dataset_path+"/data/empty",
+                              precomputed_path=dataset_path+"/precomputed_labels.npz")
     dataloader = DataLoader(dataset,batch_size,shuffle=True,num_workers=2)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model = Mono3DDetector()
@@ -359,9 +394,10 @@ class Mono3DDetector_Use():
         self.model.eval()
         self.cp = cp
 
-    def forward(self,img):
+    def forward(self,img,img_enhanced=True):
         # 预处理
-        img_resized = cv2.resize(img, (224, 224))
+        img_resized = cv2.resize(img, IMG_SIZE)
+        if(img_enhanced):img_resized = img_enhance(img_resized)
         img_rgb = cv2.cvtColor(img_resized, cv2.COLOR_BGR2RGB)
         img_tensor = torch.from_numpy(img_rgb).permute(2, 0, 1).float() / 255.0
         img_tensor = img_tensor.unsqueeze(0).to(next(self.model.parameters()).device)
@@ -380,23 +416,28 @@ class Mono3DDetector_Use():
         return pos_cam,confidence
     
 if __name__=="__main__":
-    # train(5,128,False,"final_homework/vision/model_5(v3).pth") 
+    # train(15,350,False,"final_homework\\vision\\models&loss_history\\model_15(v5).pth",5000) 
     model=Mono3DDetector(device='cpu')
-    model.load_state_dict(torch.load("final_homework/vision/model_5(v4).pth"))
+    model.load_state_dict(torch.load("final_homework/vision/model_15.pth"))
     model.eval() 
     cp = CameraProjection()
-    targets = pd.read_csv("final_homework/vision/dataset/3dlabel/val.csv")
+    targets = pd.read_csv(DATASET_PATH+"/3dlabel/val.csv")
     x,y,z=0.0,0.0,0.0
-    for i in range(300):
-        img = cv2.imread("final_homework/vision/dataset/data/val/"+targets.iloc[i]['filename'])
+    cnt = 0
+    for i in range(targets.shape[0]):
+        img = cv2.imread(DATASET_PATH+"/data/val/"+targets.iloc[i]['filename'])
         image = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        image = cv2.resize(image, (224,224))
+        image = img_enhance(image)
+        image = cv2.resize(image, IMG_SIZE)
+        img = image
         image = torch.from_numpy(image).permute(2, 0, 1).float() / 255.0
         image = image.unsqueeze(0)
         with torch.no_grad():
             uv_norm,depth_norm,conf = model.forward(image)
         if(conf<0.5):
-            print("target dont exists!")
+            # cv2.imshow("test",img)
+            # cv2.waitKey(0)
+            cnt+=1
             continue
         u = uv_norm[0, 0].item() * cp.width
         v = uv_norm[0, 1].item() * cp.height
@@ -421,12 +462,13 @@ if __name__=="__main__":
         # print(f"真实UV:{pos}")
         
     print("3d坐标误差平均： ",x/300,y/300,z/300)
-    targets = pd.read_csv("final_homework/vision/dataset/3dlabel/empty.csv")
+    print("target invisable:",cnt)
+    targets = pd.read_csv(DATASET_PATH+"/3dlabel/empty.csv")
     cnt=0
     for i in range(50):
-        img = cv2.imread("final_homework/vision/dataset/data/empty/"+targets.iloc[i]['filename'])
+        img = cv2.imread(DATASET_PATH+"/data/empty/"+targets.iloc[i]['filename'])
         image = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        image = cv2.resize(image, (224,224))
+        image = cv2.resize(image, IMG_SIZE)
         image = torch.from_numpy(image).permute(2, 0, 1).float() / 255.0
         image = image.unsqueeze(0)
         with torch.no_grad():

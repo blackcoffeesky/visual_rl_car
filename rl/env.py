@@ -15,8 +15,8 @@ MAX_WHEEL_SPEED = 3
 
 class DifferentialDriveEnv(gymnasium.Env):
     def __init__(self, mode: str = "mech", max_steps: int = 1000, render_mode: Optional[str] = None,
-                 vision_model_path: Optional[str] = "final_homework\\vision\\model_5(v4).pth", use_vision: bool = True, 
-                 render_delay = 0.1):
+                 vision_model_path: Optional[str] = "final_homework\\vision\\model_30(v5).pth", use_vision: bool = True, 
+                 render_delay = 0.02):
         super().__init__()
         
         self.render_delay = render_delay  # 渲染延时（秒）
@@ -30,7 +30,8 @@ class DifferentialDriveEnv(gymnasium.Env):
             self.vision_model = Mono3DDetector_Use(CameraProjection(), vision_model_path)
         else:
             self.vision_model = None
-        
+
+        self.prev_pos = [-1.0,-1.0]
         # 环境参数
         self.max_steps = max_steps
         self.step_count = 0
@@ -56,11 +57,6 @@ class DifferentialDriveEnv(gymnasium.Env):
         self.target_x = 0.0
         self.target_y = 0.0
         
-        # 历史记录
-        self.state_history = []
-        self.action_history = []
-        self.reward_history = []
-        
         # 可视化相关
         self.viewer = None
         self.viewer_width = 800
@@ -72,9 +68,8 @@ class DifferentialDriveEnv(gymnasium.Env):
             return None
         
         img = self.car.get_camera_image()
-        pos_cam, confidence = self.vision_model.forward(img)
-        if confidence < 0.5:
-            return None
+        pos_cam, confidence = self.vision_model.forward(img,img_enhanced=True)
+        if confidence < 0.5:return None
         
         if self.visual_noise_std > 0:
             pos_cam[0] += np.random.normal(0, self.visual_noise_std)
@@ -84,7 +79,6 @@ class DifferentialDriveEnv(gymnasium.Env):
             'x': pos_cam[0],
             'y': pos_cam[1],
             'z': pos_cam[2],
-            'confidence': confidence
         }
     
     def reset(self, seed: Optional[int] = None, options: Optional[Dict] = None) -> Tuple[np.ndarray, Dict]:
@@ -93,14 +87,9 @@ class DifferentialDriveEnv(gymnasium.Env):
         self.car.reset()
         self.step_count = 0
         
-        self.state_history = []
-        self.action_history = []
-        self.reward_history = []
-        
-        self.car.init_target_pos(True)
+        self.car.randomize_target_pos(True)
         
         state = self._get_observation()
-        self.state_history.append(state)
         
         # 获取目标位置
         rel_pos = self.car.get_relative_pos()
@@ -122,20 +111,15 @@ class DifferentialDriveEnv(gymnasium.Env):
         
         control_left = action[0] * MAX_WHEEL_SPEED
         control_right = action[1] * MAX_WHEEL_SPEED
-        
+        self.prev_pos = [-1.0,-1.0]
         self.car.set_motor_velocities(control_left, control_right)
         self.car.step()
         
         observation = self._get_observation()
         self.step_count += 1
         
-        reward, terminated, truncated = self._calculate_reward(observation)
+        reward, terminated, truncated = self._calculate_reward()
         
-        self.state_history.append(observation)
-        self.action_history.append(action)
-        self.reward_history.append(reward)
-        
-        truncated = self.step_count >= self.max_steps
         info = self._get_info()
         
         if self.render_delay > 0:
@@ -149,7 +133,7 @@ class DifferentialDriveEnv(gymnasium.Env):
     def _get_observation(self) -> np.ndarray:
         if self.use_vision and self.vision_model is not None:
             vision_pos = self.get_vision_position()
-            if vision_pos is None or vision_pos['confidence'] < 0.5:
+            if vision_pos is None:
                 state = np.array([10.0, 0.0], dtype=np.float32)
             else:
                 state = np.array([vision_pos['x'], vision_pos['y']], dtype=np.float32)
@@ -162,36 +146,42 @@ class DifferentialDriveEnv(gymnasium.Env):
             
         return state
     
-    def _calculate_reward(self, state: np.ndarray) -> Tuple[float, bool, bool]:
-        target_rel_x, target_rel_y = state
-        distance = np.sqrt(target_rel_x**2 + target_rel_y**2)
-        
+    def _calculate_reward(self) -> Tuple[float, bool, bool]:
+        """
+        参数 state: [x, y] 相机坐标系下
+            x: 深度（前方距离），正值表示在前方
+            y: 宽度（左右偏移），正值表示在右侧
+        """
+        cur_pos = self.car.get_relative_pos()
+        distance = np.sqrt(cur_pos[0]**2 + cur_pos[1]**2)
+        prev_distance = np.sqrt(self.prev_pos[0]**2 + self.prev_pos[1]**2)
         reward = 0.0
         terminated = False
-        
-        if len(self.state_history) >= 2:
-            lst_x, lst_y = self.state_history[-1][0], self.state_history[-1][1]
-            lst_distance = np.sqrt(lst_x**2 + lst_y**2)
-            lst_angle = np.rad2deg(np.arctan2(lst_y, lst_x))
+
+        if prev_distance >= 0:
+            Ddistance = prev_distance - distance  # 正数表示靠近
             
-            Ddistance = lst_distance - distance
-            if Ddistance < 0:
+            if Ddistance < 0:  # 远离
                 reward += self.negative_distance_weight * Ddistance
-            if Ddistance > 0:
+            else:  # 靠近
                 reward += self.positive_distance_weight * Ddistance
             
-            angle = np.rad2deg(np.arctan2(target_rel_y, target_rel_x))
-            Dangle = abs(lst_angle) - abs(angle)
-            if Dangle < 0:
+            # 角度奖励（基于 y/x 比值）,角度越小（y 相对越小）越好
+            prev_angle_abs = abs(np.arctan2(self.prev_pos[1], self.prev_pos[0]))
+            curr_angle_abs = abs(np.arctan2(cur_pos[1], cur_pos[0]))
+            Dangle = prev_angle_abs - curr_angle_abs  # 正数表示角度变小（对准目标）
+            
+            if Dangle < 0:  # 偏离
                 reward += self.negative_angle_weight * Dangle
-            else:
+            else:  # 对准
                 reward += self.positive_angle_weight * Dangle
-        
+        self.prev_pos = cur_pos
+        # 成功到达目标
         if distance < self.target_reached_threshold:
             reward += self.success_reward
             terminated = True
         
-        return reward, terminated, False
+        return reward, terminated, self.step_count > self.max_steps
     
     def _get_info(self) -> Dict:
         rel_cam = self.car.get_relative_pos()

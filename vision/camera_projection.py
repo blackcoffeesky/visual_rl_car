@@ -51,21 +51,21 @@ class CameraProjection:
         
         return K
     
-    def _cp_to(self,points_3d_cp):
-        points_3d_cam = np.zeros_like(points_3d_cp)
+    def _cp_to(self,points_3d_cp,is_tensor=False):
+        points_3d_cam = torch.zeros_like(points_3d_cp).to(self.device) if is_tensor else np.zeros_like(points_3d_cp)
         points_3d_cam[...,0] = points_3d_cp[...,2]
         points_3d_cam[...,1] = points_3d_cp[...,0]
         points_3d_cam[...,2] = points_3d_cp[...,1]
         return points_3d_cam
 
-    def _to_cp(self,points_3d_cam):
-        points_3d_cp = np.zeros_like(points_3d_cam)
+    def _to_cp(self,points_3d_cam,is_tensor=False):
+        points_3d_cp = torch.zeros_like(points_3d_cam).to(self.device) if is_tensor else np.zeros_like(points_3d_cam)
         points_3d_cp[...,0] = points_3d_cam[...,1]
         points_3d_cp[...,1] = points_3d_cam[...,2]
         points_3d_cp[...,2] = points_3d_cam[...,0]
         return points_3d_cp
 
-    def project_3d_to_2d(self, points_3d_cam, return_tensor=False):
+    def project_3d_to_2d(self, points_3d_cam, is_tensor=False):
         """
         将相机坐标系下的 3D 点投影到像素坐标
         
@@ -78,8 +78,7 @@ class CameraProjection:
         - depth: [N] 或 float 深度值（Z坐标）
         """
         # 统一转为 numpy 处理（投影计算用 numpy 更快）
-        points_3d_cp = self._to_cp(points_3d_cam)
-        is_tensor = torch.is_tensor(points_3d_cp)
+        points_3d_cp = self._to_cp(points_3d_cam,is_tensor)
         if is_tensor:
             points_np = points_3d_cp.detach().cpu().numpy()
         else:
@@ -99,7 +98,7 @@ class CameraProjection:
         uv = np.stack([u, v], axis=-1)
         
         # 根据输入类型返回
-        if is_tensor and return_tensor:
+        if is_tensor :
             uv = torch.from_numpy(uv).to(points_3d_cp.device)
             depth = torch.from_numpy(Z).to(points_3d_cp.device)
             if points_3d_cp.ndim == 1:
@@ -110,7 +109,7 @@ class CameraProjection:
                 return uv[0], Z[0]
             return uv, Z
     
-    def unproject_2d_to_3d(self, u, v, depth, return_tensor=False):
+    def unproject_2d_to_3d(self, u, v, depth, is_tensor=False):
         """
         从像素坐标和深度反算相机坐标系下的 3D 点
         
@@ -122,9 +121,6 @@ class CameraProjection:
         返回:
         - points_3d_cam: [..., 3] 相机坐标系下的点
         """
-        # 检测输入类型
-        is_tensor = torch.is_tensor(u) or torch.is_tensor(v) or torch.is_tensor(depth)
-        
         # 统一转为 numpy 处理
         if torch.is_tensor(u):
             u_np = u.detach().cpu().numpy()
@@ -149,7 +145,7 @@ class CameraProjection:
         points_3d = np.stack([X, Y, Z], axis=-1).astype(np.float32)
         
         # 根据请求返回类型
-        if is_tensor and return_tensor:
+        if is_tensor:
             # 获取原始设备
             if torch.is_tensor(u):
                 device = u.device
@@ -159,7 +155,7 @@ class CameraProjection:
                 device = depth.device
             points_3d = torch.from_numpy(points_3d).to(device)
         
-        return self._cp_to(points_3d)
+        return self._cp_to(points_3d,is_tensor)
     
     def get_intrinsics(self, as_tensor=False):
         """获取相机内参"""
